@@ -6,7 +6,8 @@
 <title></title>
 <style>
   body { margin:0; font-family: Georgia, serif; background:#f6f1ea; color:#333; text-align:center; }
-  #card { max-width:640px; margin:24px auto 16px; padding:16px; }
+  #layout { display:flex; gap:24px; align-items:flex-start; justify-content:center; max-width:1100px; margin:0 auto; padding:0 16px; }
+  #card { flex:1 1 560px; max-width:640px; margin:24px 0 16px; padding:16px; }
   #photo { display:none; width:100%; max-height:420px; object-fit:cover; border-radius:12px; background:#ddd; }
   #text { font-size:1.15rem; line-height:1.6; margin:20px 8px 8px; white-space:pre-wrap; }
   #author { color:#777; font-style:italic; margin-bottom:24px; }
@@ -19,10 +20,31 @@
   #formBox input[type=text], #formBox textarea { width:100%; box-sizing:border-box; padding:10px; border:1px solid #ccc; border-radius:8px; font-family:inherit; font-size:1rem; }
   #formBox textarea { min-height:120px; resize:vertical; }
   #status { margin-top:12px; color:#7a5c58; font-size:0.95rem; text-align:center; }
+  #comments { flex:0 1 380px; margin:24px 0 16px; padding:20px; background:#fff; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.05); text-align:left; }
+  #commentList { max-height:340px; overflow-y:auto; margin-bottom:12px; }
+  #comments h2 { font-size:1.1rem; font-weight:normal; color:#7a5c58; margin:0 0 14px; padding-bottom:10px; border-bottom:1px solid #eee6dc; }
+  .comment { background:#f6f1ea; border-radius:10px; padding:10px 14px; margin-bottom:10px; }
+  .c-name { font-weight:bold; font-size:.9rem; color:#7a5c58; }
+  .c-text { margin-top:4px; line-height:1.5; white-space:pre-wrap; }
+  #noComments { color:#999; font-style:italic; margin-bottom:16px; }
+  #commentForm input[type=text], #commentForm textarea { width:100%; box-sizing:border-box; padding:10px; border:1px solid #ccc; border-radius:8px; font-family:inherit; font-size:1rem; margin-bottom:8px; }
+  #commentForm textarea { min-height:80px; resize:vertical; }
+  #commentStatus { margin-top:8px; color:#7a5c58; font-size:.95rem; }
+  @media (min-width:1280px) {
+    #layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,640px) minmax(0,1fr); column-gap:24px; max-width:none; }
+    #card { grid-column:2; }
+    #comments { grid-column:3; max-width:380px; }
+  }
+  @media (max-width:860px) {
+    #layout { flex-direction:column; align-items:stretch; padding:0 8px; }
+    #card { flex:none; max-width:none; margin:16px 0 0; }
+    #comments { flex:none; margin:0 0 32px; }
+  }
 </style>
 </head>
 <body>
 
+<div id="layout">
 <div id="card">
   <img id="photo" alt="Anı fotoğrafı">
   <div id="text">Anılar yükleniyor...</div>
@@ -31,6 +53,18 @@
     <button id="changeBtn">Anıyı Değiştir</button>
     <button id="addBtn">Anı Ekle</button>
   </div>
+</div>
+
+<div id="comments" style="display:none;">
+  <h2>Yorumlar</h2>
+  <div id="commentList"></div>
+  <div id="commentForm">
+    <input type="text" id="commentName" placeholder="Adın">
+    <textarea id="commentText" placeholder="Bu anıya bir yorum yaz..."></textarea>
+    <button id="commentBtn">Yorum Yap</button>
+    <div id="commentStatus"></div>
+  </div>
+</div>
 </div>
 
 <div id="formBox">
@@ -112,6 +146,7 @@ function renderMemory(index) {
   }
   textEl.textContent = m.text || "";
   authorEl.textContent = m.name ? "— " + m.name : "";
+  loadComments(m.id);
 }
 
 function showRandom() {
@@ -126,6 +161,53 @@ function showRandom() {
     next = Math.floor(Math.random() * memories.length);
   } while (memories.length > 1 && next === currentIndex);
   renderMemory(next);
+}
+
+const COMMENTS_API = "/.netlify/functions/comments";
+const commentsEl = document.getElementById("comments");
+const commentListEl = document.getElementById("commentList");
+const commentStatusEl = document.getElementById("commentStatus");
+const commentBtn = document.getElementById("commentBtn");
+let currentMemoryId = null;
+
+function addCommentToList(c) {
+  const box = document.createElement("div");
+  box.className = "comment";
+  const name = document.createElement("div");
+  name.className = "c-name";
+  name.textContent = c.name;
+  const text = document.createElement("div");
+  text.className = "c-text";
+  text.textContent = c.text;
+  box.appendChild(name);
+  box.appendChild(text);
+  commentListEl.appendChild(box);
+}
+
+async function loadComments(memoryId) {
+  currentMemoryId = memoryId || null;
+  commentListEl.innerHTML = "";
+  commentStatusEl.textContent = "";
+  if (!memoryId) {
+    commentsEl.style.display = "none";
+    return;
+  }
+  commentsEl.style.display = "block";
+  try {
+    const res = await fetch(COMMENTS_API + "?memoryId=" + encodeURIComponent(memoryId));
+    if (!res.ok) throw new Error("Sunucu hatası (" + res.status + ")");
+    const list = await res.json();
+    if (memoryId !== currentMemoryId) return; // başka anıya geçildiyse eski cevabı yoksay
+    if (list.length === 0) {
+      const empty = document.createElement("div");
+      empty.id = "noComments";
+      empty.textContent = "Henüz yorum yok. İlk yorumu sen yaz.";
+      commentListEl.appendChild(empty);
+    }
+    list.forEach(addCommentToList);
+  } catch (e) {
+    commentListEl.textContent = "Yorumlar yüklenemedi: " + e.message;
+  }
 }
 
 async function loadMemories() {
@@ -202,6 +284,39 @@ saveBtn.onclick = async () => {
     statusEl.textContent = "Kayıt başarısız: " + e.message;
     console.error(e);
     saveBtn.disabled = false;
+  }
+};
+
+commentBtn.onclick = async () => {
+  const name = document.getElementById("commentName").value.trim();
+  const text = document.getElementById("commentText").value.trim();
+  if (!currentMemoryId) return;
+  if (!name || !text) {
+    commentStatusEl.textContent = "Lütfen adını ve yorumunu yaz.";
+    return;
+  }
+
+  commentBtn.disabled = true;
+  commentStatusEl.textContent = "Gönderiliyor...";
+  try {
+    const res = await fetch(COMMENTS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memoryId: currentMemoryId, name, text })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Sunucu hatası (" + res.status + ")");
+    }
+    const noComments = document.getElementById("noComments");
+    if (noComments) noComments.remove();
+    addCommentToList({ name, text });
+    document.getElementById("commentText").value = "";
+    commentStatusEl.textContent = "Yorumun eklendi, teşekkürler.";
+  } catch (e) {
+    commentStatusEl.textContent = "Yorum gönderilemedi: " + e.message;
+  } finally {
+    commentBtn.disabled = false;
   }
 };
 
