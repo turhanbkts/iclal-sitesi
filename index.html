@@ -87,6 +87,20 @@ const API = "/.netlify/functions/memories";
 let memories = [];
 let currentIndex = -1;
 
+// Bu tarayıcıda görülen anıların numaraları (hepsi görülmeden bir anı tekrar gelmez)
+let seenIds = [];
+try {
+  seenIds = JSON.parse(localStorage.getItem("seenMemories") || "[]");
+} catch (e) {
+  seenIds = [];
+}
+
+function markSeen(id) {
+  if (!id || seenIds.includes(id)) return;
+  seenIds.push(id);
+  try { localStorage.setItem("seenMemories", JSON.stringify(seenIds)); } catch (e) {}
+}
+
 const photoEl = document.getElementById("photo");
 const textEl = document.getElementById("text");
 const authorEl = document.getElementById("author");
@@ -147,6 +161,7 @@ function renderMemory(index) {
   textEl.textContent = m.text || "";
   authorEl.textContent = m.name ? "— " + m.name : "";
   loadComments(m.id);
+  markSeen(m.id);
 }
 
 function showRandom() {
@@ -156,10 +171,18 @@ function showRandom() {
     authorEl.textContent = "";
     return;
   }
-  let next;
-  do {
-    next = Math.floor(Math.random() * memories.length);
-  } while (memories.length > 1 && next === currentIndex);
+  const currentId = currentIndex >= 0 && memories[currentIndex] ? memories[currentIndex].id : null;
+  const allIds = memories.map((m) => m.id);
+  seenIds = seenIds.filter((id) => allIds.includes(id));
+
+  let unseen = memories.map((m, i) => i).filter((i) => !seenIds.includes(memories[i].id));
+  if (unseen.length === 0) {
+    // Hepsi görüldü: yeni tur başlar, şu an gösterilen anı bu turun dışında kalır
+    seenIds = currentId ? [currentId] : [];
+    unseen = memories.map((m, i) => i).filter((i) => !seenIds.includes(memories[i].id));
+    if (unseen.length === 0) unseen = [0];
+  }
+  const next = unseen[Math.floor(Math.random() * unseen.length)];
   renderMemory(next);
 }
 
