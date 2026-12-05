@@ -8,7 +8,10 @@ export default async (req) => {
   if (req.method === "GET") {
     const { blobs } = await store.list();
     const items = await Promise.all(
-      blobs.map((b) => store.get(b.key, { type: "json" }))
+      blobs.map(async (b) => {
+        const m = await store.get(b.key, { type: "json" });
+        return m ? { ...m, id: b.key } : null;
+      })
     );
     const memories = items
       .filter((m) => m && m.text)
